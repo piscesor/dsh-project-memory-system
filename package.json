@@ -1,0 +1,65 @@
+{
+  "name": "@piscesor/dsh-project-memory-system",
+  "version": "0.1.0",
+  "description": "AI project memory system for DeepSeek Harness: archive and resume project context, with bundled coding rules and workflows.",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/index.d.ts",
+    "python/aimem.py",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/piscesor/dsh-project-memory-system.git"
+  },
+  "bugs": {
+    "url": "https://github.com/piscesor/dsh-project-memory-system/issues"
+  },
+  "homepage": "https://github.com/piscesor/dsh-project-memory-system#readme",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "memory",
+    "project-memory",
+    "context",
+    "handoff",
+    "coding-rules",
+    "agent-memory",
+    "plugin"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.1",
+    "@deepseek-ai/schemastery": ">=3.18.1",
+    "@deepseek-ai/dsh-subprocess": ">=0.0.1-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.1",
+    "@deepseek-ai/schemastery": ">=3.18.1",
+    "@deepseek-ai/dsh-subprocess": ">=0.0.1-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1",
+    "@types/node": "^22.0.0",
+    "tsdown": "^0.22.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,9 @@
+# dsh-project-memory-system bundle patch.
+# Installed by `dsh plugin --profile <name> add @piscesor/dsh-project-memory-system`.
+- insert:
+    - id: project-memory-system
+      name: '@piscesor/dsh-project-memory-system'
+      config:
+        enabled: true
+        pythonPath: python
+        aimemPath: ''
