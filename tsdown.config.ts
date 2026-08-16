@@ -5,5 +5,6 @@ export default defineConfig({
   outDir: 'lib',
   format: ['esm'],
   platform: 'node',
-  dts: false,
+  fixedExtension: false,
+  dts: true,
 })

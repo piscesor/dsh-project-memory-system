@@ -1,17 +1,17 @@
 /**
- * dsh-project-memory-system — a DeepSeek Harness plugin that wraps the
- * AI Project Memory System (aimem) as native tools, so any DSH agent can
- * archive and resume project context and follow the bundled coding rules.
+ * dsh-project-memory-system — the AI Project Memory System (aimem) wrapped as
+ * native DeepSeek Harness tools. Tool names mirror the Codex/Claude command
+ * family exactly: pro-init / pro-start / pro-status / pro-end / summary /
+ * pro-env-update / pro-follow-rules / pro-recover-backup / pro-reload-chat-history.
  *
- * The bundled `python/aimem.py` is a self-contained CLI (its rules, skills,
- * and workflows are embedded as templates), so the plugin ships everything
- * needed to `init` a project memory and keep it in sync.
+ * The bundled `python/aimem.py` is a self-contained CLI (rules, skills, and
+ * workflows are embedded as templates), so the plugin ships everything needed.
  * @module dsh-project-memory-system
  */
 
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-subprocess'
@@ -59,7 +59,7 @@ function resolveWorkdir(
   return modelWorkdir
 }
 
-/** The memory files `memory_start` loads, mirroring the aimem `pro-start` contract. */
+/** The memory files `pro-start` loads, mirroring the aimem `pro-start` contract. */
 const START_FILES = [
   '.ai-memory/shared/project.md',
   '.ai-memory/shared/handoff.md',
@@ -90,37 +90,17 @@ function readFiles(workdir: string, relativePaths: readonly string[]): string {
   return parts.join('\n\n')
 }
 
-/** Read every rule file in a project's `.ai-memory/shared/rules/` directory. */
-function readRules(workdir: string): string {
-  const rulesDir = join(workdir, '.ai-memory', 'shared', 'rules')
-  if (!existsSync(rulesDir)) return ''
-  try {
-    const files = readdirSync(rulesDir).filter((f) => f.endsWith('.md')).sort()
-    return readFiles(workdir, files.map((f) => `.ai-memory/shared/rules/${f}`))
-  } catch {
-    return ''
-  }
-}
-
-interface AimemRun {
-  code: number | null
-  stdout: string
-  stderr: string
-}
-
-/** Run `python aimem.py <subcommand> [--note <note>]` in a workdir. */
+/** Run `python aimem.py <subcommand> [extra...]` in a workdir. */
 async function runAimem(
   ctx: Context,
   config: ResolvedConfig,
   subcommand: string,
-  note: string | undefined,
+  extra: readonly string[],
   workdir: string,
-  signal?: AbortSignal,
-): Promise<AimemRun> {
-  const argv = [config.pythonPath, resolveAimemPath(config), subcommand]
-  if (note !== undefined) argv.push('--note', note)
+  signal: AbortSignal,
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const handle = ctx.subprocess.spawn({
-    argv,
+    argv: [config.pythonPath, resolveAimemPath(config), subcommand, ...extra],
     cwd: workdir,
     stdio: {
       stdin: 'ignore',
@@ -128,7 +108,7 @@ async function runAimem(
       stderr: { maxBytes: 100_000 },
     },
     graceMs: 180_000,
-    ...(signal === undefined ? {} : { signal }),
+    signal,
   })
   const outcome = await handle.done
   return {
@@ -138,112 +118,125 @@ async function runAimem(
   }
 }
 
-/** Register the aimem-wrapping tools. */
+/** Format a plain `aimem <subcommand>` result into a single model-facing string. */
+function report(subcommand: string, r: { code: number | null; stdout: string; stderr: string }): string {
+  return r.code === 0 ? r.stdout : `${subcommand} failed (exit ${r.code}): ${r.stderr || r.stdout}`
+}
+
+/** Shared `workdir` parameter used by every tool. */
+const WORKDIR_PARAM = {
+  type: 'string',
+  description: 'Project directory. Defaults to the session workspace.',
+} as const
+
+/** Register an aimem subcommand with no extra arguments (workdir only). */
+function registerSimple(ctx: Context, config: ResolvedConfig, name: string, subcommand: string, description: string): void {
+  ctx.tools.register(defineTool({
+    name,
+    description,
+    parameters: { workdir: WORKDIR_PARAM },
+    output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
+    async execute(args, exec) {
+      const workdir = resolveWorkdir(args.workdir, exec)
+      const r = await runAimem(ctx, config, subcommand, [], workdir, exec.signal)
+      return report(subcommand, r)
+    },
+  }))
+}
+
 export function apply(ctx: Context, config: Config): void {
   const resolved = config as ResolvedConfig
   if (!resolved.enabled) return
 
-  ctx.tools.register(defineTool({
-    name: 'memory_init',
-    description: 'Initialize the AI project memory (`.ai-memory/`) in a project directory. Run once per project.',
-    parameters: {
-      workdir: { type: 'string', description: 'Project directory. Defaults to the session workspace.' },
-    },
-    output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
-    async execute(args, exec) {
-      const workdir = resolveWorkdir(args.workdir, exec)
-      const r = await runAimem(ctx, resolved, 'init', undefined, workdir, exec.signal)
-      return r.code === 0 ? r.stdout : `aimem init failed (exit ${r.code}): ${r.stderr || r.stdout}`
-    },
-  }))
+  registerSimple(ctx, resolved, 'pro-init', 'init', 'Initialize the AI project memory (`.ai-memory/`) in a project directory. Run once per project.')
 
   ctx.tools.register(defineTool({
-    name: 'memory_start',
+    name: 'pro-start',
     description: 'Sync the project memory and load its context (progress, handoff, tasks, decisions, rules) so the agent can resume work.',
     parameters: {
-      workdir: { type: 'string', description: 'Project directory. Defaults to the session workspace.' },
+      workdir: WORKDIR_PARAM,
+      noSync: { type: 'boolean', description: 'Skip git pull / svn update.' },
     },
     output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
     async execute(args, exec) {
       const workdir = resolveWorkdir(args.workdir, exec)
-      const r = await runAimem(ctx, resolved, 'start', undefined, workdir, exec.signal)
+      const extra = args.noSync === true ? ['--no-sync'] : []
+      const r = await runAimem(ctx, resolved, 'start', extra, workdir, exec.signal)
       const header = r.code === 0 ? `== aimem start ==\n${r.stdout}\n` : `== aimem start failed (exit ${r.code}): ${r.stderr || r.stdout} ==\n`
       const context = readFiles(workdir, START_FILES)
-      return header + (context !== '' ? `\n== 项目记忆 ==\n${context}` : '\n(暂无项目记忆，先运行 memory_init 或继续工作后用 memory_end 归档)')
+      return header + (context !== '' ? `\n== 项目记忆 ==\n${context}` : '\n(暂无项目记忆，先运行 pro-init 或继续工作后用 pro-end / summary 归档)')
     },
   }))
 
   ctx.tools.register(defineTool({
-    name: 'memory_summary',
+    name: 'summary',
     description: 'Archive the current session into project memory (snapshot + chat history) WITHOUT committing Git/SVN.',
     parameters: {
+      workdir: WORKDIR_PARAM,
       note: { type: 'string', required: true, description: '中文工作摘要：本次做了什么、关键文件、未完成事项、失败尝试、下一步、产物。' },
-      workdir: { type: 'string', description: 'Project directory. Defaults to the session workspace.' },
     },
     output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
     async execute(args, exec) {
       const workdir = resolveWorkdir(args.workdir, exec)
-      const r = await runAimem(ctx, resolved, 'summary', args.note, workdir, exec.signal)
-      return r.code === 0 ? r.stdout : `aimem summary failed (exit ${r.code}): ${r.stderr || r.stdout}`
+      const r = await runAimem(ctx, resolved, 'summary', ['--note', args.note], workdir, exec.signal)
+      return report('summary', r)
     },
   }))
 
   ctx.tools.register(defineTool({
-    name: 'memory_end',
+    name: 'pro-end',
     description: 'Archive the session and sync the project to Git/SVN (pull first, then write memory and commit/push).',
     parameters: {
+      workdir: WORKDIR_PARAM,
       note: { type: 'string', required: true, description: '中文工作摘要：本次做了什么、关键文件、未完成事项、失败尝试、下一步、产物。' },
-      workdir: { type: 'string', description: 'Project directory. Defaults to the session workspace.' },
+      noCommit: { type: 'boolean', description: 'Write memory but skip the Git/SVN commit/push.' },
     },
     output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
     async execute(args, exec) {
       const workdir = resolveWorkdir(args.workdir, exec)
-      const r = await runAimem(ctx, resolved, 'end', args.note, workdir, exec.signal)
-      return r.code === 0 ? r.stdout : `aimem end failed (exit ${r.code}): ${r.stderr || r.stdout}`
+      const extra = args.noCommit === true ? ['--note', args.note, '--no-commit'] : ['--note', args.note]
+      const r = await runAimem(ctx, resolved, 'end', extra, workdir, exec.signal)
+      return report('end', r)
+    },
+  }))
+
+  registerSimple(ctx, resolved, 'pro-status', 'status', 'Show the current project memory and repository status.')
+
+  registerSimple(ctx, resolved, 'pro-env-update', 'env-update', 'Update the current project environment for the AI Project Memory system.')
+
+  registerSimple(ctx, resolved, 'pro-follow-rules', 'follow-rules', 'Force the current project to adopt the standard directory conventions (backs up the project first).')
+
+  ctx.tools.register(defineTool({
+    name: 'pro-recover-backup',
+    description: 'Recover the project from its most recent backup.',
+    parameters: {
+      workdir: WORKDIR_PARAM,
+      backup: { type: 'string', description: 'Backup directory to restore from; defaults to the latest backup.' },
+    },
+    output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
+    async execute(args, exec) {
+      const workdir = resolveWorkdir(args.workdir, exec)
+      const extra = args.backup !== undefined && args.backup !== '' ? ['--backup', args.backup] : []
+      const r = await runAimem(ctx, resolved, 'recover-backup', extra, workdir, exec.signal)
+      return report('recover-backup', r)
     },
   }))
 
   ctx.tools.register(defineTool({
-    name: 'memory_status',
-    description: 'Show the current project memory and repository status.',
+    name: 'pro-reload-chat-history',
+    description: 'Reload and read archived chat history.',
     parameters: {
-      workdir: { type: 'string', description: 'Project directory. Defaults to the session workspace.' },
+      workdir: WORKDIR_PARAM,
+      limit: { type: 'number', description: 'Max number of chat-history files to read.' },
     },
     output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
     async execute(args, exec) {
       const workdir = resolveWorkdir(args.workdir, exec)
-      const r = await runAimem(ctx, resolved, 'status', undefined, workdir, exec.signal)
-      return r.code === 0 ? r.stdout : `aimem status failed (exit ${r.code}): ${r.stderr || r.stdout}`
+      const extra = args.limit !== undefined ? ['--limit', String(args.limit)] : []
+      const r = await runAimem(ctx, resolved, 'reload-chat-history', extra, workdir, exec.signal)
+      return report('reload-chat-history', r)
     },
   }))
 
-  ctx.tools.register(defineTool({
-    name: 'memory_doctor',
-    description: 'Diagnose the project memory and repository state.',
-    parameters: {
-      workdir: { type: 'string', description: 'Project directory. Defaults to the session workspace.' },
-    },
-    output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
-    async execute(args, exec) {
-      const workdir = resolveWorkdir(args.workdir, exec)
-      const r = await runAimem(ctx, resolved, 'doctor', undefined, workdir, exec.signal)
-      return r.code === 0 ? r.stdout : `aimem doctor failed (exit ${r.code}): ${r.stderr || r.stdout}`
-    },
-  }))
-
-  ctx.tools.register(defineTool({
-    name: 'memory_rules',
-    description: 'Read and return the coding rules and skill pack from the project memory, so the agent follows them.',
-    parameters: {
-      workdir: { type: 'string', description: 'Project directory. Defaults to the session workspace.' },
-    },
-    output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
-    async execute(args, exec) {
-      const workdir = resolveWorkdir(args.workdir, exec)
-      const rules = readRules(workdir)
-      const skillPack = readFiles(workdir, ['.ai-memory/shared/skill-pack.md'])
-      const text = [rules, skillPack].filter((s) => s !== '').join('\n\n')
-      return text !== '' ? text : '(项目里还没有规则，先运行 memory_init 生成)'
-    },
-  }))
+  registerSimple(ctx, resolved, 'doctor', 'doctor', 'Diagnose the project memory and repository state.')
 }

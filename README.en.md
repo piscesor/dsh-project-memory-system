@@ -27,12 +27,15 @@ This project wraps the [AI Project Memory System](https://github.com/piscesor/ds
 
 ## Features
 
-- **`memory_init`** — initialize `.ai-memory/` in a project directory (with rule, skill, and workflow templates).
-- **`memory_start`** — sync and load project context (progress, handoff, tasks, issues, decisions, skill-pack, core rules) so the agent can resume.
-- **`memory_summary`** — archive the current session (snapshot + chat history) without committing Git/SVN.
-- **`memory_end`** — archive and sync the project to Git/SVN (pull first, then write memory, then commit/push).
-- **`memory_status`** / **`memory_doctor`** — show / diagnose the current project memory and repository state.
-- **`memory_rules`** — read and return the project's coding rules and skill-pack so the agent follows them.
+- **`pro-init`** — initialize `.ai-memory/` in a project directory (with rule, skill, and workflow templates).
+- **`pro-start`** — sync and load project context (progress, handoff, tasks, issues, decisions, skill-pack, core rules) so the agent can resume.
+- **`summary`** — archive the current session (snapshot + chat history) without committing Git/SVN.
+- **`pro-end`** — archive and sync the project to Git/SVN (pull first, then write memory, then commit/push).
+- **`pro-status`** / **`doctor`** — show / diagnose the current project memory and repository state.
+- **`pro-env-update`** — upgrade the current project's AI Project Memory environment.
+- **`pro-follow-rules`** — force the project to adopt the standard directory conventions (backs up first).
+- **`pro-recover-backup`** — recover the project from its most recent backup.
+- **`pro-reload-chat-history`** — read recent chat-history archives on demand.
 - **Zero external deps** — the bundled `aimem.py` is a single self-contained Python CLI (stdlib only).
 
 ## Usage
@@ -46,10 +49,10 @@ npx -y @deepseek-ai/dsh plugin --profile web add @piscesor/dsh-project-memory-sy
 Restart dsh, then call the tools. Typical flow:
 
 ```text
-1. memory_init     # first time: initialize project memory
+1. pro-init        # first time: initialize project memory
 2. ... work ...
-3. memory_summary  # or memory_end: archive this session
-4. memory_start    # next time: load context and resume
+3. summary         # or pro-end: archive this session
+4. pro-start       # next time: load context and resume
 ```
 
 Archiving creates `current.md`, `handoff.md`, `snapshots/`, `chat-history/`, `rules/`, `skills/`, and `workflows/` under `.ai-memory/shared/`.

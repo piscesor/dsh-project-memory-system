@@ -27,12 +27,15 @@
 
 ## 特性
 
-- **`memory_init`** —— 在项目目录初始化 `.ai-memory/`（含规则、技能、工作流模板）。
-- **`memory_start`** —— 同步并加载项目上下文（进度、handoff、tasks、issues、decisions、skill-pack、核心规则），让 Agent 能"接着上次继续"。
-- **`memory_summary`** —— 只归档本次会话（快照 + 对话历史），不提交 Git/SVN。
-- **`memory_end`** —— 归档并同步项目到 Git/SVN（先 pull，再写记忆，再 commit/push）。
-- **`memory_status`** / **`memory_doctor`** —— 查看 / 诊断当前项目记忆与仓库状态。
-- **`memory_rules`** —— 读取并返回项目里的编码规则与 skill-pack，让 Agent 遵守。
+- **`pro-init`** —— 在项目目录初始化 `.ai-memory/`（含规则、技能、工作流模板）。
+- **`pro-start`** —— 同步并加载项目上下文（进度、handoff、tasks、issues、decisions、skill-pack、核心规则），让 Agent 能"接着上次继续"。
+- **`summary`** —— 只归档本次会话（快照 + 对话历史），不提交 Git/SVN。
+- **`pro-end`** —— 归档并同步项目到 Git/SVN（先 pull，再写记忆，再 commit/push）。
+- **`pro-status`** / **`doctor`** —— 查看 / 诊断当前项目记忆与仓库状态。
+- **`pro-env-update`** —— 升级当前项目的 AI Project Memory 项目环境。
+- **`pro-follow-rules`** —— 强制当前项目采用 AI Project Memory 目录规范（会先备份）。
+- **`pro-recover-backup`** —— 从最近一次备份恢复项目。
+- **`pro-reload-chat-history`** —— 按需读取最近的对话历史归档。
 - **零外部依赖** —— 内置的 `aimem.py` 是单文件自包含的 Python CLI（仅标准库），无需额外安装。
 
 ## 用法
@@ -46,10 +49,10 @@ npx -y @deepseek-ai/dsh plugin --profile web add @piscesor/dsh-project-memory-sy
 重启 dsh 后，即可在会话中调用这些工具。典型流程：
 
 ```text
-1. memory_init     # 首次：初始化项目记忆
+1. pro-init        # 首次：初始化项目记忆
 2. ... 正常工作 ...
-3. memory_summary  # 或 memory_end：归档本次会话
-4. memory_start    # 下次：加载上下文续接
+3. summary         # 或 pro-end：归档本次会话
+4. pro-start       # 下次：加载上下文续接
 ```
 
 归档时会生成 `.ai-memory/shared/` 下的 `current.md`、`handoff.md`、`snapshots/`、`chat-history/`、`rules/`、`skills/`、`workflows/` 等。
