@@ -238,5 +238,16 @@ export function apply(ctx: Context, config: Config): void {
     },
   }))
 
-  registerSimple(ctx, resolved, 'doctor', 'doctor', 'Diagnose the project memory and repository state.')
+  ctx.tools.register(defineTool({
+    name: 'doctor',
+    description: 'Diagnose the project memory and repository state, reporting each check as OK/WARN/FAIL.',
+    parameters: { workdir: WORKDIR_PARAM },
+    output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: v }] },
+    async execute(args, exec) {
+      const workdir = resolveWorkdir(args.workdir, exec)
+      // `doctor` reports failures via its exit code (1 = "issues found"), so always return stdout.
+      const r = await runAimem(ctx, resolved, 'doctor', [], workdir, exec.signal)
+      return r.stdout !== '' ? r.stdout : (r.stderr || `doctor exited ${r.code} with no output`)
+    },
+  }))
 }
