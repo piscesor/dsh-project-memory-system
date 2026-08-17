@@ -2399,6 +2399,12 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    # DSH plugins and CI pipes read UTF-8; Windows console defaults to GBK.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     args = parse_args()
     root = find_project_root(Path.cwd())
     if args.command == "init":

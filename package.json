@@ -15,7 +15,7 @@
   "files": [
     "lib/index.js",
     "lib/index.d.ts",
-    "python/aimem.py",
+    "python/",
     "cordis.patch.yml"
   ],
   "dsh": {
